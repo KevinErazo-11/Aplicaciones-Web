@@ -50,7 +50,7 @@ export default function CatalogoForm({
             border
             focus:outline-none
             focus:ring-2
-            focus:ring-indigo-200
+            focus:ring-brand-200
             ${
               errors.codigo
                 ? "border-red-500"
@@ -92,7 +92,7 @@ export default function CatalogoForm({
             border
             focus:outline-none
             focus:ring-2
-            focus:ring-indigo-200
+            focus:ring-brand-200
             ${
               errors.nombre
                 ? "border-red-500"
@@ -135,7 +135,7 @@ export default function CatalogoForm({
             border-gray-300
             focus:outline-none
             focus:ring-2
-            focus:ring-indigo-200
+            focus:ring-brand-200
           "
         />
 
@@ -155,7 +155,7 @@ export default function CatalogoForm({
           onChange={(e) =>
             setForm((prev) => ({
               ...prev,
-              naturaleza: e.target.value as any,
+              naturaleza: e.target.value as CatalogoForm["naturaleza"],
             }))
           }
           className={`
@@ -166,7 +166,7 @@ export default function CatalogoForm({
             border
             focus:outline-none
             focus:ring-2
-            focus:ring-indigo-200
+            focus:ring-brand-200
             ${
               errors.naturaleza
                 ? "border-red-500"
@@ -205,7 +205,7 @@ export default function CatalogoForm({
           onChange={(e) =>
             setForm((prev) => ({
               ...prev,
-              unidad_medida: e.target.value as any,
+              unidad_medida: e.target.value as CatalogoForm["unidad_medida"],
             }))
           }
           className={`
@@ -216,7 +216,7 @@ export default function CatalogoForm({
             border
             focus:outline-none
             focus:ring-2
-            focus:ring-indigo-200
+            focus:ring-brand-200
             ${
               errors.unidad_medida
                 ? "border-red-500"
@@ -255,7 +255,7 @@ export default function CatalogoForm({
           onChange={(e) =>
             setForm((prev) => ({
               ...prev,
-              tarifa_iva: e.target.value as any,
+              tarifa_iva: e.target.value as CatalogoForm["tarifa_iva"],
             }))
           }
           className={`
@@ -266,7 +266,7 @@ export default function CatalogoForm({
             border
             focus:outline-none
             focus:ring-2
-            focus:ring-indigo-200
+            focus:ring-brand-200
             ${
               errors.tarifa_iva
                 ? "border-red-500"
@@ -315,7 +315,7 @@ export default function CatalogoForm({
             border
             focus:outline-none
             focus:ring-2
-            focus:ring-indigo-200
+            focus:ring-brand-200
             ${
               errors.precio_base_unitario
                 ? "border-red-500"

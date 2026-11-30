@@ -1,0 +1,8 @@
+{% if md_user_counts %}
+<div class="md-metrics" aria-label="Resumen de cuentas">
+<div><span>Total de cuentas</span><strong>{{ md_user_counts.total }}</strong></div>
+<div><span>Cuentas activas</span><strong>{{ md_user_counts.activos }}</strong></div>
+<div><span>Cuentas inactivas</span><strong>{{ md_user_counts.inactivos }}</strong></div>
+<div><span>Superusuarios habilitados</span><strong>{{ md_user_counts.administradores }}</strong></div>
+</div>
+{% endif %}

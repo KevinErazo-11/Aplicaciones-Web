@@ -20,18 +20,22 @@ import type {
 } from "@/types/api.types";
 
 export function useClientes(
-  search?: string
+  search?: string, page = 1, ordering?: string, ciudadPrimero?: string
 ) {
   return useQuery<
     PaginatedResponse<ClienteList>
   >({
-    queryKey: ["clientes", search],
+    queryKey: ["clientes", search, page, ordering, ciudadPrimero],
 
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const response = await api.get(
         ENDPOINTS.CRM.CLIENTES,
         {
-          params: {
+          signal,
+        params: {
+          page,
+          ordering,
+          ciudad_primero: ciudadPrimero,
             search:
               search || undefined,
           },

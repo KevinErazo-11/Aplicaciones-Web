@@ -55,7 +55,8 @@ export function useUpdateCliente() {
       return response.data;
     },
 
-    onSuccess: () => {
+    onSuccess: (cliente) => {
+      queryClient.setQueryData(["cliente", cliente.id], cliente);
       queryClient.invalidateQueries({
         queryKey: ["clientes"],
       });

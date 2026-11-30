@@ -196,7 +196,7 @@ export default function CatalogoModal({
             flex-col
         "
         >
-
+        
         <div
             className="
                 flex
@@ -272,7 +272,7 @@ export default function CatalogoModal({
             className="
               px-4 py-2
               rounded-lg
-              bg-indigo-600
+              bg-brand-600
               text-white
             "
           >

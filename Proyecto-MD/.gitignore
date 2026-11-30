@@ -17,5 +17,26 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
-
+*.dump
+.env.production
+!.env.example
+!.env.production.example
 *.tsbuildinfo
+
+# Seguridad y respaldos
+.env.*
+!.env.example
+!.env.production.example
+backup/
+media/
+staticfiles/
+logs/
+*.zip
+*.rar
+*.tar.gz
+*.pem
+*.key
+CREDENCIALES*
+ADMIN-ENTREGA*
+.pytest_cache/
+.ruff_cache/

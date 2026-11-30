@@ -1,341 +1,99 @@
-// ==============================================================================
-// MD Marketing & Diseño — src/features/crm/clientes/ClientesPage.tsx
-// Pantalla principal de gestión de clientes.
-//
-// Funcionalidades:
-// - Listado de clientes.
-// - Búsqueda en tiempo real.
-// - Apertura de modal para crear clientes.
-// - Consumo centralizado mediante useClientes().
-// - Próximamente:
-//   • editar cliente
-//   • desactivar cliente
-//   • paginación avanzada
-// ==============================================================================
-
-
+import SortControl, { orderParam, SortHeader } from "@/components/SortControl";
 import { useState } from "react";
-
+import { Pencil, Search, UserPlus, UserRoundX } from "lucide-react";
+import ConfirmModal from "@/components/ConfirmModal";
+import { ErrorNotice, Field, Pager } from "@/components/Workflow";
+import { usePermission } from "@/hooks/useAuth";
+import { useDebounce } from "@/hooks/useDebounce";
+import type { ClienteList } from "@/types/api.types";
 import ClienteModal from "./ClienteModal";
 import { useClientes } from "./useClientes";
 import { useDeleteCliente } from "./useDeleteCliente";
 
-import { useDebounce } from "@/hooks/useDebounce";
-import ConfirmModal from "@/components/ConfirmModal";
-
-import { Search, UserPlus, Pencil, Trash2 } from "lucide-react";
-
 export default function ClientesPage() {
+  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState("");
+  const [desc, setDesc] = useState(false);
+  const ordering = orderParam(sort, desc);
+  const [cityFirst, setCityFirst] = useState("");
+  const preferredCity = useDebounce(cityFirst.trim(), 350);
   const [search, setSearch] = useState("");
-  const [openModal, setOpenModal] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<ClienteList | null>(null);
+  const [deactivating, setDeactivating] = useState<ClienteList | null>(null);
+  const canAdd = usePermission("add_cliente");
+  const canChange = usePermission("change_cliente");
+  const canDelete = usePermission("delete_cliente");
+  const { data, isPending, error } = useClientes(useDebounce(search, 350), page, sort === "ciudad" && preferredCity ? `ciudad_preferida,${ordering}` : ordering, sort === "ciudad" ? preferredCity : undefined);
+  const deactivate = useDeleteCliente();
 
-  const [selectedCliente, setSelectedCliente] = useState<any>(null);
-  const [clienteToDelete, setClienteToDelete] = useState<any>(null);
+  function openClient(client: ClienteList | null) {
+    setSelected(client);
+    setOpen(true);
+  }
 
-
-
-  const debouncedSearch =
-    useDebounce(search, 400);
-
-  // Consulta de clientes mediante React Query
-  const { data, isLoading } = useClientes(debouncedSearch);
-  const deleteCliente = useDeleteCliente();
-
-  return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">
-          Clientes
-        </h1>
-
-        <button
-          onClick={() => {
-            setSelectedCliente(null);
-            setOpenModal(true);
-          }}
-          className="
-            flex items-center gap-1.5
-            bg-indigo-600 text-white
-            text-sm px-3 py-2 rounded-lg
-            hover:bg-indigo-700
-          "
-        >
-          <UserPlus size={15} />
-          Nuevo cliente
-        </button>
+  return <section className="min-w-0 space-y-4">
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="page-title">Clientes</h1>
+      {canAdd && <button type="button" className="action-primary" onClick={() => openClient(null)}>
+        <UserPlus size={17} aria-hidden="true" /> Nuevo cliente
+      </button>}
+    </header>
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="list-search">
+      <Field label="Buscar clientes">
+        <input type="search" className="field-control" value={search} placeholder="Nombre, identificación o ciudad"
+          onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+      </Field>
       </div>
-
-      {/* Buscador */}
-      <div className="relative">
-        <Search
-          size={15}
-          className="
-            absolute left-3 top-1/2
-            -translate-y-1/2
-            text-gray-400
-          "
-        />
-
-        <input
-          value={search}
-          onChange={(e) =>
-            setSearch(e.target.value)
-          }
-          placeholder="Buscar por nombre, RUC o cédula..."
-          className="
-            w-full
-            pl-9 pr-4 py-2.5
-            text-sm
-            border border-gray-200
-            rounded-lg
-            focus:outline-none
-            focus:border-indigo-400
-            bg-white
-          "
-        />
-      </div>
-
-      {/* Tabla */}
-      {isLoading ? (
-        <div className="flex justify-center py-12">
-          <div
-            className="
-              animate-spin
-              rounded-full
-              h-7 w-7
-              border-b-2
-              border-indigo-600
-            "
-          />
-        </div>
-      ) : (
-        <div
-          className="
-            bg-white
-            rounded-xl
-            border border-gray-100
-            overflow-hidden
-            shadow-sm
-          "
-        >
-          <table className="w-full text-sm">
-            <thead
-              className="
-                bg-gray-50
-                border-b
-                border-gray-100
-              "
-            >
-              <tr>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500">
-                  Identificación
-                </th>
-
-                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500">
-                  Razón Social
-                </th>
-
-                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 hidden sm:table-cell">
-                  Teléfono
-                </th>
-
-                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 hidden lg:table-cell">
-                  Ciudad
-                </th>
-
-                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500">
-                  Estado
-                </th>
-                <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500">
-                  Acciones
-                </th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-gray-50">
-              {data?.results.length ===
-                0 && (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="
-                      text-center
-                      py-8
-                      text-gray-400
-                      text-sm
-                    "
-                  >
-                    No hay clientes
-                    registrados
-                  </td>
-                </tr>
-              )}
-
-              {data?.results.map(
-                (cliente) => (
-                  <tr
-                    key={cliente.id}
-                    className="
-                      hover:bg-gray-50
-                      cursor-pointer
-                      transition-colors
-                    "
-                  >
-                    <td
-                      className="
-                        px-4 py-3
-                        font-mono
-                        text-xs
-                        text-gray-600
-                      "
-                    >
-                      <span className="text-xs text-gray-400 mr-1">
-                        {
-                          cliente.tipo_identificacion
-                        }
-                      </span>
-
-                      {
-                        cliente.numero_identificacion
-                      }
-                    </td>
-
-                    <td className="px-4 py-3 font-medium text-gray-900">
-                      {
-                        cliente.razon_social
-                      }
-                    </td>
-
-                    <td className="px-4 py-3 text-gray-600 hidden sm:table-cell">
-                      {cliente.telefono_principal ||
-                        "—"}
-                    </td>
-
-                    <td className="px-4 py-3 text-gray-600 hidden lg:table-cell">
-                      {cliente.ciudad ||
-                        "—"}
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                          cliente.activo
-                            ? "bg-green-100 text-green-700"
-                            : "bg-red-100 text-red-600"
-                        }`}
-                      >
-                        {cliente.activo
-                          ? "Activo"
-                          : "Inactivo"}
-                      </span>
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-center gap-2">
-
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-
-                            setSelectedCliente(cliente);
-                            setOpenModal(true);
-                          }}
-                          className="
-                            p-2 rounded-lg
-                            text-indigo-600
-                            hover:bg-indigo-50
-                          "
-                          title="Editar cliente"
-                        >
-                          <Pencil size={16} />
-                        </button>
-
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-
-                            setClienteToDelete(cliente);
-                          }}
-                          className="
-                            p-2 rounded-lg
-                            text-red-600
-                            hover:bg-red-50
-                          "
-                          title="Desactivar cliente"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-
-                      </div>
-                    </td>
-
-                  </tr>
-                )
-              )}
-            </tbody>
-          </table>
-
-          {/* Contador */}
-          {data &&
-            data.count > 0 && (
-              <div
-                className="
-                  px-4 py-3
-                  border-t border-gray-100
-                  text-xs text-gray-500
-                "
-              >
-                {data.count} cliente
-                {data.count !== 1
-                  ? "s"
-                  : ""}{" "}
-                en total
-              </div>
-            )}
-        </div>
-      )}
-
-      <ClienteModal
-        open={openModal}
-        cliente={selectedCliente}
-        onClose={() => {
-          setOpenModal(false);
-          setSelectedCliente(null);
-        }}
-      />
-
-      <ConfirmModal
-        open={!!clienteToDelete}
-        title="Desactivar cliente"
-        message={
-          clienteToDelete
-            ? `¿Desea desactivar al cliente "${clienteToDelete.razon_social}"?`
-            : ""
-        }
-        loading={deleteCliente.isPending}
-        onConfirm={async () => {
-          if (!clienteToDelete) return;
-
-          try {
-            await deleteCliente.mutateAsync(
-              clienteToDelete.id
-            );
-
-            setClienteToDelete(null);
-          } catch (error) {
-            console.error(error);
-
-            alert(
-              "No se pudo desactivar el cliente."
-            );
-          }
-        }}
-        onCancel={() =>
-          setClienteToDelete(null)
-        }
-      />
-
+      <SortControl options={[["razon_social", "Nombre / razón social"], ["nombre_comercial", "Nombre comercial"], ["ciudad", "Ciudad"], ["tipo_identificacion", "Tipo de identificación"], ["numero_identificacion", "Número de identificación"], ["telefono_principal", "Teléfono"], ["correo_electronico", "Correo electrónico"], ["direccion", "Dirección"], ["creado_en", "Fecha de registro", "date"], ["actualizado", "Última modificación", "date"], ["porcentaje_retencion_fuente", "Retención en la fuente", "number"]]} field={sort} desc={desc}
+        extraActive={sort === "ciudad" && !!cityFirst.trim()}
+        onChange={(field, descending) => { setSort(field); setDesc(descending); setPage(1); if (field !== "ciudad") setCityFirst(""); }}>
+        <Field label="Ciudad primero (opcional)"><input className="field-control" value={cityFirst} placeholder="Ej.: Ibarra" maxLength={100} onChange={event => { setCityFirst(event.target.value); setPage(1); if (sort !== "ciudad") { setSort("ciudad"); setDesc(false); } }} /></Field>
+        <p className="mt-1 text-xs text-stone-600">Prioriza esa ciudad sin ocultar las demás.</p>
+      </SortControl>
     </div>
-  );
+    <ErrorNotice error={error || (!deactivating && deactivate.error)} />
+    <div className="list-panel" role="region" aria-label="Listado de clientes" tabIndex={0}>
+      <table className="data-table responsive-table min-w-[35rem]">
+        <thead><tr>
+          <SortHeader column="razon_social" field={sort} desc={desc} onChange={(field, descending) => { setSort(field); setDesc(descending); setPage(1); if (field !== "ciudad") setCityFirst(""); }}>Cliente</SortHeader><SortHeader column="numero_identificacion" field={sort} desc={desc} onChange={(field, descending) => { setSort(field); setDesc(descending); setPage(1); if (field !== "ciudad") setCityFirst(""); }}>Identificación</SortHeader><SortHeader column="telefono_principal" field={sort} desc={desc} onChange={(field, descending) => { setSort(field); setDesc(descending); setPage(1); if (field !== "ciudad") setCityFirst(""); }}>Teléfono</SortHeader><SortHeader column="ciudad" field={sort} desc={desc} onChange={(field, descending) => { setSort(field); setDesc(descending); setPage(1); if (field !== "ciudad") setCityFirst(""); }}>Ciudad</SortHeader>
+          {(canChange || canDelete) && <th scope="col" className="text-right">Acciones</th>}
+        </tr></thead>
+        <tbody>
+          {data?.results.map((client) => <tr key={client.id}>
+            <td className="mobile-primary">
+              <p className="font-semibold text-ink">{client.razon_social}</p>
+              {client.nombre_comercial && client.nombre_comercial !== client.razon_social
+                && <p className="mt-0.5 text-xs text-stone-600">{client.nombre_comercial}</p>}
+              {(sort === "creado_en" || sort === "actualizado") && client[sort] && <p className="mt-0.5 text-xs text-stone-600">{sort === "creado_en" ? "Registro" : "Actualización"}: {new Date(client[sort]!).toLocaleString("es-EC", { timeZone: "America/Guayaquil", dateStyle: "short", timeStyle: "short" })}</p>}
+            </td>
+            <td data-label="Identificación" className="tabular-nums text-stone-700">{client.tipo_identificacion} · {client.numero_identificacion}</td>
+            <td data-label="Teléfono" className="text-stone-700">{client.telefono_principal || "—"}</td>
+            <td data-label="Ciudad" className="text-stone-700">{client.ciudad || "—"}</td>
+            {(canChange || canDelete) && <td className="mobile-actions"><div className="table-actions">
+              {canChange && <button type="button" className="table-action" aria-label={`Editar ${client.razon_social}`}
+                title="Editar cliente" onClick={() => openClient(client)}><Pencil size={16} /></button>}
+              {canDelete && <button type="button" className="table-action" aria-label={`Desactivar ${client.razon_social}`}
+                title="Desactivar cliente" onClick={() => { deactivate.reset(); setDeactivating(client); }}><UserRoundX size={16} /></button>}
+            </div></td>}
+          </tr>)}
+        </tbody>
+      </table>
+      {isPending && <p className="list-message" role="status">Cargando clientes…</p>}
+      {data?.results.length === 0 && <p className="list-message flex items-center gap-2"><Search size={16} aria-hidden="true" />
+        {search ? "No se encontraron clientes para esta búsqueda." : "Todavía no hay clientes registrados."}</p>}
+    </div>
+    <Pager data={data} page={page} setPage={setPage} />
+    <ClienteModal open={open} cliente={selected} onClose={() => { setOpen(false); setSelected(null); }} />
+    <ConfirmModal open={!!deactivating} title="Desactivar cliente"
+      message={deactivate.error ? "No se pudo desactivar el cliente. Puedes volver a intentarlo."
+        : `Se desactivará ${deactivating?.razon_social ?? ""} y se conservarán sus registros vinculados.`}
+      loading={deactivate.isPending} onCancel={() => setDeactivating(null)}
+      onConfirm={() => {
+        if (deactivating) deactivate.mutate(deactivating.id, {
+          onSuccess: () => { setPage(1); setDeactivating(null); },
+        });
+      }} />
+  </section>;
 }

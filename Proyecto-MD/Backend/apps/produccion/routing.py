@@ -1,4 +1,4 @@
 from django.urls import path
+from .consumers import KanbanConsumer
 
-# WebSocket routes — KanbanConsumer se implementa en la Fase 5
-websocket_urlpatterns = []
+websocket_urlpatterns = [path("ws/kanban/", KanbanConsumer.as_asgi())]

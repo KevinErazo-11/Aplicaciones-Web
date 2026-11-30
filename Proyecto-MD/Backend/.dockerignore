@@ -1,26 +1,9 @@
-# Environment variables and secrets
 .env
-**/.env
 .env.*
-**/.env.*
-
-# Python
-.venv/
-**/.venv/
-__pycache__/
-**/__pycache__/
+__pycache__
 *.pyc
-*.pyo
-.pytest_cache/
-
-# Local databases and logs
 *.sqlite3
-*.log
-logs/
-
-# Generated files
-staticfiles/
-media/
-
-# Git
-.git/
+.pytest_cache
+staticfiles
+media
+logs

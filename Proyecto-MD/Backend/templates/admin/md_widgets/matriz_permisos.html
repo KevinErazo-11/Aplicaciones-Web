@@ -1,0 +1,12 @@
+<div class="md-permission-matrix">
+  <p class="md-note">Los cambios afectan al rol completo. Un permiso asignado no garantiza una operación: también se aplican las validaciones del portal y de la API.</p>
+  <div class="md-table-scroll"><table class="md-table md-matrix-table">
+    <thead><tr><th scope="col">Módulo</th>{% for label in widget.columns %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in widget.rows %}<tr><th scope="row">{{ row.label }}</th>{% for cell in row.cells %}
+      <td>{% if cell.opcion %}<input type="checkbox" name="{{ widget.name }}" value="{{ cell.opcion.value }}"{% if cell.opcion.selected %} checked{% endif %} aria-label="{{ cell.label }}">{% else %}<span class="md-matrix-na" aria-label="Fuera del alcance">—</span>{% endif %}</td>
+    {% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% if widget.extras %}<details class="md-permission-extras"><summary>Permisos heredados conservados ({{ widget.extras|length }})</summary>
+  <p>No se modifican en esta matriz. Pueden influir en el acceso y requieren revisión técnica.</p>
+  <ul>{% for p in widget.extras %}<li>{{ p.label }}<input type="hidden" name="{{ widget.name }}" value="{{ p.value }}"></li>{% endfor %}</ul></details>{% endif %}
+</div>

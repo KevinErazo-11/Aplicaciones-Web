@@ -6,9 +6,12 @@
 # Dependencias externas: django-fsm, django-auditlog
 # ==============================================================================
 
+import re
 from decimal import Decimal
-from django.db import models
+from uuid import uuid4
+from django.db import models, transaction
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.conf import settings
 from django_fsm import FSMField, transition          # pip install django-fsm
@@ -88,6 +91,21 @@ class TipoIdentificacion(models.TextChoices):
     PASAPORTE   = "PAS", _("Pasaporte")
 
 
+def validar_identificacion_cliente(tipo, numero):
+    if tipo == TipoIdentificacion.PASAPORTE:
+        if not re.fullmatch(r"[A-Za-z0-9-]{3,24}", numero):
+            raise ValidationError(_("Indica un pasaporte de 3 a 24 letras, números o guiones."))
+        return
+    longitud = 10 if tipo == TipoIdentificacion.CEDULA else 13
+    if len(numero) != longitud:
+        raise ValidationError(_("La identificación debe tener %(longitud)s dígitos."), params={"longitud": longitud})
+    if tipo == TipoIdentificacion.CEDULA and not (numero.isascii() and numero.isdigit() and int(numero[2]) < 6):
+        raise ValidationError(_("La cédula debe identificar a una persona natural."))
+    if not numero.isascii():
+        raise ValidationError(_("La identificación debe contener solo dígitos del 0 al 9."))
+    validar_identificacion_ecuador(numero)
+
+
 class Cliente(models.Model):
     """
     Entidad central del CRM. Representa a personas naturales o jurídicas.
@@ -100,13 +118,12 @@ class Cliente(models.Model):
         default=TipoIdentificacion.CEDULA,
     )
     numero_identificacion = models.CharField(
-        max_length=13,
+        max_length=24,
         unique=True,
-        validators=[validar_identificacion_ecuador],
         error_messages={
             "unique": "Ya existe un cliente registrado con este número de identificación."
         },
-        help_text=_("Cédula (10 dígitos) o RUC (13 dígitos)."),
+        help_text=_("Cédula, RUC o pasaporte."),
     )
 
     # --- Datos Personales/Comerciales ---
@@ -142,6 +159,12 @@ class Cliente(models.Model):
         verbose_name_plural = _("Clientes")
         ordering            = ["razon_social"]
         indexes             = [models.Index(fields=["numero_identificacion"])]
+
+    def clean(self):
+        try:
+            validar_identificacion_cliente(self.tipo_identificacion, self.numero_identificacion)
+        except ValidationError as exc:
+            raise ValidationError({"numero_identificacion": exc.messages}) from exc
 
     def __str__(self):
         return f"{self.razon_social} [{self.numero_identificacion}]"
@@ -341,7 +364,38 @@ class Orden(models.Model):
         """Cancelación permitida sólo antes de iniciar producción."""
         pass
 
+    @transition(field=estado, source=EstadoOrden.PENDIENTE_PAGO, target=EstadoOrden.COTIZADO)
+    def volver_a_cotizado(self):
+        """Corrige una confirmación de pedido errónea."""
+        pass
+
+    @transition(field=estado, source=EstadoOrden.EN_DISEÑO, target=EstadoOrden.PENDIENTE_PAGO)
+    def volver_a_pendiente(self):
+        pass
+
+    @transition(field=estado, source=EstadoOrden.EN_PRODUCCION, target=EstadoOrden.EN_DISEÑO)
+    def volver_a_disenio(self):
+        pass
+
+    @transition(field=estado, source=EstadoOrden.LISTO_ENTREGA, target=EstadoOrden.EN_PRODUCCION)
+    def volver_a_produccion(self):
+        pass
+
+    @transition(field=estado, source=EstadoOrden.ENTREGADO, target=EstadoOrden.LISTO_ENTREGA)
+    def volver_a_listo(self):
+        pass
+
     # ------------------------------------------------------------------ #
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        asignar_numero = self._state.adding and not self.numero_orden
+        if asignar_numero:
+            self.numero_orden = uuid4().hex[:20]
+        super().save(*args, **kwargs)
+        if asignar_numero:
+            self.numero_orden = f"ORD-{timezone.localdate().year}-{self.pk:05d}"
+            type(self).objects.filter(pk=self.pk).update(numero_orden=self.numero_orden)
 
     def recalcular_totales(self):
         """Agrega los totales desde las líneas de la orden. Llamar tras modificar ítems."""
@@ -354,6 +408,8 @@ class Orden(models.Model):
         self.subtotal_neto = agg["neto"] or Decimal("0.00")
         self.total_iva     = agg["iva"]  or Decimal("0.00")
         self.total_orden   = agg["total"] or Decimal("0.00")
+        if max(self.subtotal_neto, self.total_iva, self.total_orden) >= Decimal("1000000000000"):
+            raise ValidationError("El importe total excede el límite de la orden.")
         Orden.objects.filter(pk=self.pk).update(
             subtotal_neto=self.subtotal_neto,
             total_iva=self.total_iva,
@@ -363,6 +419,7 @@ class Orden(models.Model):
     class Meta:
         verbose_name        = _("Orden de Trabajo")
         verbose_name_plural = _("Órdenes de Trabajo")
+        permissions = [("transicionar_orden", "Puede cambiar el estado de una orden")]
         ordering            = ["-creado_en"]
         indexes             = [
             models.Index(fields=["estado"]),
@@ -372,6 +429,19 @@ class Orden(models.Model):
 
     def __str__(self):
         return f"{self.numero_orden} — {self.cliente} [{self.estado}]"
+
+
+class Proforma(models.Model):
+    orden = models.ForeignKey(Orden, on_delete=models.PROTECT, related_name="proformas")
+    version = models.PositiveIntegerField()
+    emitida_en = models.DateField()
+    valida_hasta = models.DateField()
+    datos = models.JSONField()
+    creada_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        ordering = ["-version"]
+        constraints = [models.UniqueConstraint(fields=["orden", "version"], name="uq_proforma_orden_version")]
 
 
 class HistorialEstadoOrden(models.Model):
@@ -475,11 +545,27 @@ class OrdenItem(models.Model):
         iva        = (neto * tasa_iva).quantize(Decimal("0.01"))
         return neto, iva, (neto + iva)
 
+    def _bloquear_cotizacion(self):
+        orden = Orden.objects.select_for_update().get(pk=self.orden_id)
+        if orden.estado != EstadoOrden.COTIZADO:
+            raise ValidationError("Las líneas solo se pueden modificar durante la cotización.")
+        return orden
+
+    @transaction.atomic
     def save(self, *args, **kwargs):
+        orden = self._bloquear_cotizacion()
+        if not self._state.adding and type(self).objects.exclude(orden_id=self.orden_id).filter(pk=self.pk).exists():
+            raise ValidationError("La orden de la línea no se puede cambiar.")
         self.monto_neto, self.monto_iva, self.monto_total = self.calcular_montos()
         super().save(*args, **kwargs)
-        # Recalcular totales en la orden padre (UPDATE atómico, sin cargar toda la orden)
-        self.orden.recalcular_totales()
+        orden.recalcular_totales()
+
+    @transaction.atomic
+    def delete(self, *args, **kwargs):
+        orden = self._bloquear_cotizacion()
+        resultado = super().delete(*args, **kwargs)
+        orden.recalcular_totales()
+        return resultado
 
     def __str__(self):
         return f"L{self.orden_linea} — {self.catalogo_item.nombre} x{self.cantidad} [{self.orden.numero_orden}]"
@@ -704,17 +790,44 @@ class ConsumoMateriaPrima(models.Model):
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL
     )
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
-        self.costo_total = (self.cantidad * self.costo_unitario_momento).quantize(Decimal("0.01"))
+        if not self._state.adding:
+            raise ValidationError("El consumo registrado es inmutable.")
+        orden = Orden.objects.select_for_update().get(pk=self.orden_id)
+        if orden.estado != EstadoOrden.EN_PRODUCCION:
+            raise ValidationError("La orden debe estar en producción para registrar un consumo.")
+        materia = MateriaPrima.objects.select_for_update().get(pk=self.materia_prima_id)
+        if not materia.activo:
+            raise ValidationError("El insumo está inactivo.")
+        if self.cantidad <= 0 or self.cantidad > materia.stock_actual:
+            raise ValidationError({"cantidad": "La cantidad debe ser positiva y no superar el stock disponible."})
+        self.costo_unitario_momento = materia.costo_unitario
+        self.costo_total = (self.cantidad * materia.costo_unitario).quantize(Decimal("0.01"))
+        self.full_clean()
         super().save(*args, **kwargs)
-        # Descontar stock automáticamente
-        MateriaPrima.objects.filter(pk=self.materia_prima_id).update(
-            stock_actual=models.F("stock_actual") - self.cantidad
-        )
+        materia.stock_actual -= self.cantidad
+        materia.save(update_fields=["stock_actual"])
 
     class Meta:
         verbose_name        = _("Consumo de Materia Prima")
         verbose_name_plural = _("Consumos de Materia Prima")
+
+
+class AjusteStock(models.Model):
+    materia_prima = models.ForeignKey(MateriaPrima, on_delete=models.PROTECT, related_name="ajustes")
+    cantidad = models.DecimalField(max_digits=12, decimal_places=4)
+    saldo_anterior = models.DecimalField(max_digits=12, decimal_places=4)
+    saldo_nuevo = models.DecimalField(max_digits=12, decimal_places=4)
+    motivo = models.CharField(max_length=240)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    registrado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("Ajuste de stock")
+        verbose_name_plural = _("Ajustes de stock")
+        ordering = ["-registrado_en"]
+        default_permissions = ("view",)
 
 
 # ==============================================================================
@@ -726,3 +839,33 @@ auditlog.register(Orden,        include_fields=["estado", "prioridad", "asignado
 auditlog.register(OrdenItem)
 auditlog.register(Transaccion,  include_fields=["anulada", "monto_flujo_caja", "referencia"])
 auditlog.register(MateriaPrima, include_fields=["stock_actual", "costo_unitario"])
+
+
+class FacturaXML(models.Model):
+    """Copia del comprobante entregado por el emisor para conciliación documental."""
+    clave = models.CharField(max_length=49, unique=True)
+    serie = models.CharField(max_length=17)
+    ambiente = models.CharField(max_length=1)
+    sentido = models.CharField(max_length=6)
+    emision = models.DateField(db_index=True)
+    ruc_emisor = models.CharField(max_length=13)
+    identificacion_comprador = models.CharField(max_length=24)
+    razon_contraparte = models.CharField(max_length=300)
+    subtotal = models.DecimalField(max_digits=16, decimal_places=2)
+    iva = models.DecimalField(max_digits=16, decimal_places=2)
+    total = models.DecimalField(max_digits=16, decimal_places=2)
+    impuestos = models.JSONField()
+    original = models.BinaryField()
+    registrado_en = models.DateTimeField(auto_now_add=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        ordering = ["-emision", "-id"]
+
+
+class CuentaDemo(models.Model):
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)
+    perfil = models.CharField(max_length=24, unique=True)
+
+    class Meta:
+        default_permissions = ()

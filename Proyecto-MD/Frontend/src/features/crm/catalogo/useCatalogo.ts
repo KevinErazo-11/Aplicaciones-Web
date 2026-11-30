@@ -13,16 +13,19 @@ import type {
   PaginatedResponse,
 } from "@/types/api.types";
 
-export function useCatalogo(search = "") {
+export function useCatalogo(search = "", page = 1, ordering?: string) {
   return useQuery({
-    queryKey: ["catalogo", search],
+    queryKey: ["catalogo", search, page, ordering],
 
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const { data } = await api.get<
         PaginatedResponse<CatalogoItem>
       >(ENDPOINTS.CRM.CATALOGO, {
+        signal,
         params: {
+          page,
           search,
+          ordering,
         },
       });
 

@@ -1,3 +1,4 @@
+import type { ExecutiveData } from "@/features/finanzas/ExecutiveAnalysis";
 // ==============================================================================
 // MD Marketing & Diseño — src/types/api.types.ts
 // Interfaces TypeScript que espejean los serializers de Django REST Framework
@@ -51,6 +52,8 @@ export interface ClienteList {
   telefono_principal:    string;
   ciudad:                string;
   activo:                boolean;
+  creado_en?:            string;
+  actualizado?:         string;
 }
 
 // ── CRM: Catálogo ─────────────────────────────────────────────────────────────
@@ -72,6 +75,8 @@ export interface CatalogoItem {
   precio_base_unitario:  string;
   requiere_dimensiones:  boolean;
   activo:                boolean;
+  creado_en?:            string;
+  actualizado?:         string;
 }
 
 // ── Producción: Órdenes FSM ───────────────────────────────────────────────────
@@ -136,6 +141,7 @@ export interface OrdenList {
   fecha_compromiso: string | null;
   creado_en:       string;
   dias_en_estado:  number;
+  revision_estado: number | null;
 }
 
 export interface Orden extends OrdenList {
@@ -200,6 +206,7 @@ export interface Transaccion {
   fecha_emision:        string;
   fecha_registro:       string;
   anulada:              boolean;
+  transaccion_origen:   number | null;
 }
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────
@@ -213,9 +220,13 @@ export interface DashboardFinanzas {
 }
 
 export interface DashboardData {
-  mes_actual:  { inicio: string; fin: string };
-  finanzas:    DashboardFinanzas;
-  produccion:  Record<EstadoOrden, number>;
+  analisis: ExecutiveData;
+  entregas: { id: number; numero_orden: string; fecha_compromiso: string; estado: EstadoOrden; cliente__razon_social: string }[];
+  dataset_disponible: boolean;
+  mes_actual: { inicio: string; fin: string };
+  periodo: { inicio: string; fin: string };
+  finanzas: DashboardFinanzas;
+  produccion: Partial<Record<EstadoOrden, number>>;
 }
 
 // ── Inventario ────────────────────────────────────────────────────────────────
@@ -251,18 +262,6 @@ export interface ClienteForm {
   ciudad?: string;
   aplica_retencion_fuente?: boolean;
   porcentaje_retencion_fuente?: string;
-}
-
-export interface CatalogoForm {
-  codigo: string;
-  nombre: string;
-  descripcion?: string;
-  naturaleza: NaturalezaItem;
-  unidad_medida: UnidadMedida;
-  tarifa_iva: TarifaIVA;
-  precio_base_unitario: string;
-  requiere_dimensiones: boolean;
-  activo?: boolean;
 }
 
 export interface CatalogoForm {

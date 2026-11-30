@@ -1,25 +1,17 @@
-# ==============================================================================
-# MD Marketing & Diseño — Frontend/Dockerfile
-# Imagen de desarrollo para React + Vite con hot-reload
-# ==============================================================================
-
-FROM node:20-alpine
-
+FROM node:22-alpine AS dependencies
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
 
-# Instalar dependencias del sistema para Vite y algunos loaders nativos
-RUN apk add --no-cache libc6-compat
-
-# Copiar manifests primero (caché de Docker: solo reinstala si cambian)
-COPY package.json package-lock.json* ./
-
-# Instalar dependencias
-RUN npm ci --prefer-offline
-
-# Copiar resto del código
+FROM dependencies AS build
 COPY . .
+RUN npm run build
 
+FROM caddy:2-alpine AS production
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv
+
+FROM dependencies AS development
+COPY . .
 EXPOSE 5173
-
-# Vite con host 0.0.0.0 para ser accesible desde fuera del contenedor
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]

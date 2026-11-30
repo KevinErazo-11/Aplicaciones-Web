@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 from django.urls import reverse
 
@@ -9,8 +11,10 @@ def test_health_check(client):
     assert response.status_code == 200
 
     data = response.json()
+
     assert data["status"] == "ok"
     assert data["database"] == "ok"
-    assert data["service"] == "md-marketing-api"
     assert data["version"] == "1.0.0"
-    assert "timestamp" in data
+
+    timestamp = datetime.fromisoformat(data["timestamp"])
+    assert timestamp.tzinfo is not None

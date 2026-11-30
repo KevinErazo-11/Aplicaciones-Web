@@ -1,0 +1,5 @@
+{% extends "admin/base_site.html" %}
+{% block bodyclass %}{{ block.super }} md-console{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Administración</a> › {{ app_list.0.name }}</div>{% endblock %}
+{% block content %}<div class="md-panel">{% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}</div>{% endblock %}
+{% block sidebar %}{% endblock %}

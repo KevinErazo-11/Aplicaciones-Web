@@ -1,0 +1,3 @@
+{% extends "admin/change_list.html" %}
+{% block content_title %}<div class="md-heading"><div><h1>Roles y permisos</h1><p>Controla los permisos operativos de los cinco roles oficiales. Los cambios afectan a todas las cuentas asignadas.</p></div></div>{% endblock %}
+{% block content %}<p class="md-note">Los nombres de los roles están reservados por el sistema. Finanzas tiene un control adicional en el servidor; no se habilita mediante permisos de otro rol. Los permisos individuales existentes no se incluyen en estos recuentos.</p>{{ block.super }}{% endblock %}

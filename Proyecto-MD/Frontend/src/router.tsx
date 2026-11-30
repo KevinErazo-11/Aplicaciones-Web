@@ -1,78 +1,32 @@
-// ==============================================================================
-// MD Marketing & Diseño — src/router.tsx
-// Configuración de rutas con React Router v6
-// ==============================================================================
-
 import { createBrowserRouter, Navigate } from "react-router-dom";
-import { useAuthStore } from "@/store/authStore";
-
-// Layouts
+import { Allowed, Home, SessionRoute } from "@/components/SessionRoutes";
 import Layout from "@/components/Layout";
-
-// Páginas públicas
 import LoginPage from "@/features/auth/LoginPage";
-
-// Páginas protegidas
-import DashboardPage     from "@/features/finanzas/DashboardPage";
-import KanbanBoard       from "@/features/kanban/KanbanBoard";
-import ClientesPage      from "@/features/crm/clientes/ClientesPage";
+import DashboardPage from "@/features/finanzas/DashboardPage";
+import KanbanBoard from "@/features/kanban/KanbanBoard";
+import ClientesPage from "@/features/crm/clientes/ClientesPage";
 import CatalogoPage from "@/features/crm/catalogo/CatalogoPage";
-import OrdenDetailPage   from "@/features/crm/ordenes/OrdenDetailPage";
+import OrdenDetailPage from "@/features/crm/ordenes/OrdenDetailPage";
+import OrdenesPage from "@/features/crm/ordenes/OrdenesPage";
 import TransaccionesPage from "@/features/finanzas/TransaccionesPage";
-
-// Guard: redirige a /login si no hay token
-function RequireAuth({ children }: { children: React.ReactNode }) {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
-  return <>{children}</>;
-}
-
-// Guard: redirige al dashboard si ya está autenticado
-function RequireGuest({ children }: { children: React.ReactNode }) {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
-  return <>{children}</>;
-}
+import InventarioPage from "@/features/inventario/InventarioPage";
 
 export const router = createBrowserRouter([
-  // ── Ruta pública ────────────────────────────────────────────────────────────
-  {
-    path: "/login",
-    element: (
-      <RequireGuest>
-        <LoginPage />
-      </RequireGuest>
-    ),
-  },
-
-  // ── Rutas protegidas (dentro del Layout con sidebar) ───────────────────────
+  { path: "/login", element: <SessionRoute guest><LoginPage /></SessionRoute> },
   {
     path: "/",
-    element: (
-      <RequireAuth>
-        <Layout />
-      </RequireAuth>
-    ),
+    element: <SessionRoute><Layout /></SessionRoute>,
     children: [
-      // Redirect raíz → dashboard
-      { index: true, element: <Navigate to="/dashboard" replace /> },
-
-      // Dashboard financiero
-      { path: "dashboard", element: <DashboardPage /> },
-
-      // Kanban de producción
-      { path: "kanban", element: <KanbanBoard /> },
-
-      // CRM
-      { path: "clientes",          element: <ClientesPage /> },
-      { path: "catalogo",          element: <CatalogoPage /> },
-      { path: "ordenes/:id",       element: <OrdenDetailPage /> },
-
-      // Finanzas
-      { path: "transacciones",     element: <TransaccionesPage /> },
+      { index: true, element: <Home /> },
+      { path: "dashboard", element: <Allowed permission="view_transaccion"><DashboardPage /></Allowed> },
+      { path: "kanban", element: <Allowed permission="view_orden"><KanbanBoard /></Allowed> },
+      { path: "clientes", element: <Allowed permission="view_cliente"><ClientesPage /></Allowed> },
+      { path: "catalogo", element: <Allowed permission="view_catalogoitem"><CatalogoPage /></Allowed> },
+      { path: "ordenes", element: <Allowed permission="view_orden"><OrdenesPage /></Allowed> },
+      { path: "ordenes/:id", element: <Allowed permission="view_orden"><OrdenDetailPage /></Allowed> },
+      { path: "transacciones", element: <Allowed permission="view_transaccion"><TransaccionesPage /></Allowed> },
+      { path: "inventario", element: <Allowed permission="view_materiaprima"><InventarioPage /></Allowed> },
     ],
   },
-
-  // Ruta catch-all
-  { path: "*", element: <Navigate to="/dashboard" replace /> },
+  { path: "*", element: <Navigate to="/" replace /> },
 ]);

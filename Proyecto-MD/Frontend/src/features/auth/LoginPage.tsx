@@ -1,95 +1,82 @@
-// ==============================================================================
-// MD Marketing & Diseño — src/features/auth/LoginPage.tsx
-// ==============================================================================
-
+import { isAxiosError } from "axios";
 import { useState } from "react";
-import { useAuth } from "@/hooks/useAuth";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
+import { useAuth, useAuthUser } from "@/hooks/useAuth";
+import BrandMark from "@/components/BrandMark";
 
 export default function LoginPage() {
   const { login } = useAuth();
+  const { data: sesion } = useAuthUser();
+  const [params] = useSearchParams();
+  const destinoAdministracion = params.get("acceso") === "administracion";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error,    setError]    = useState("");
-  const [loading,  setLoading]  = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setError("");
     setLoading(true);
     try {
-      await login({ username, password });
-    } catch {
-      setError("Usuario o contraseña incorrectos.");
+      await login({ username, password }, destinoAdministracion);
+    } catch (requestError) {
+      const code = isAxiosError(requestError) ? requestError.response?.status : undefined;
+      const errors: Record<number, string> = {
+        401: "Usuario o contraseña incorrectos.",
+        403: "Acceso denegado. Recarga la página e intenta de nuevo.",
+        429: "Demasiados intentos. Intenta de nuevo en un minuto.",
+      };
+      setError((code && errors[code]) || "El servicio no está disponible. Intenta de nuevo.");
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  return (
-    <div className="min-h-screen bg-gray-900 flex items-center justify-center px-4">
-      <div className="w-full max-w-sm">
-
-        {/* Logo / Título */}
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold text-white">Marketing & Diseño</h1>
-          <p className="text-gray-400 text-sm mt-1">Sistema ERP/CRM</p>
+  return <main className="login-shell">
+    <div className="login-brand">
+      <div className="login-brand-content">
+        <BrandMark />
+        <div>
+          <p className="login-wordmark">Marketing & Diseño</p>
+          <p className="login-city">Ibarra, Ecuador</p>
         </div>
-
-        {/* Card */}
-        <form
-          onSubmit={handleSubmit}
-          className="bg-gray-800 rounded-2xl p-6 space-y-4 shadow-xl"
-        >
-          <div>
-            <label className="block text-xs font-medium text-gray-300 mb-1">
-              Usuario
-            </label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              autoFocus
-              className="w-full bg-gray-700 text-white rounded-lg px-3 py-2.5
-                         text-sm border border-gray-600 focus:outline-none
-                         focus:border-indigo-500 transition-colors"
-              placeholder="Tu usuario"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-300 mb-1">
-              Contraseña
-            </label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full bg-gray-700 text-white rounded-lg px-3 py-2.5
-                         text-sm border border-gray-600 focus:outline-none
-                         focus:border-indigo-500 transition-colors"
-              placeholder="••••••••"
-            />
-          </div>
-
-          {error && (
-            <p className="text-red-400 text-xs bg-red-900/30 rounded-lg px-3 py-2">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50
-                       text-white font-medium rounded-lg py-2.5 text-sm
-                       transition-colors mt-2"
-          >
-            {loading ? "Ingresando..." : "Iniciar sesión"}
-          </button>
-        </form>
+        <div className="brand-swatches" aria-hidden="true"><i /><i /><i /><i /></div>
       </div>
     </div>
-  );
+    <section className="login-access" aria-labelledby="login-title">
+      <div className="login-form-wrap">
+        <span className="login-lock"><LockKeyhole size={23} aria-hidden="true" strokeWidth={1.8} /></span>
+        <h1 id="login-title" className="login-title">Iniciar sesión</h1>
+
+        <form onSubmit={handleSubmit} className="login-form">
+          <div>
+            <label htmlFor="username">Usuario</label>
+            <div className="login-field">
+              <UserRound size={17} aria-hidden="true" />
+              <input id="username" autoComplete="username" value={username}
+                onChange={(event) => setUsername(event.target.value)} required />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="password">Contraseña</label>
+            <div className="login-field">
+              <LockKeyhole size={17} aria-hidden="true" />
+              <input id="password" type={visible ? "text" : "password"} autoComplete="current-password"
+                value={password} onChange={(event) => setPassword(event.target.value)} required />
+              <button type="button" aria-label="Mostrar contraseña" aria-pressed={visible}
+                onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+            </div>
+          </div>
+          {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+          <button type="submit" disabled={loading} className="action-primary login-submit">
+            {loading ? "Ingresando…" : "Iniciar sesión"}<ArrowRight size={17} aria-hidden="true" />
+          </button>
+        </form>
+        {sesion && <Link to="/" className="dashboard-link mt-4">Volver a mi sesión de trabajo</Link>}
+      </div>
+    </section>
+  </main>;
 }
