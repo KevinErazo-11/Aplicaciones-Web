@@ -30,6 +30,18 @@ def env(key: str, default=None, required: bool = False) -> str:
 
 # Backend/
 BASE_DIR = Path(__file__).resolve().parent.parent
+LOGOUT_REDIRECT_URL = "/login"
+MD_FRONTEND_PORT = int(env("MD_FRONTEND_PORT", "5173"))
+
+PROFORMA_EMISOR = {
+    "nombre": env("MD_PROFORMA_NOMBRE", "MD Marketing & Diseño").strip(),
+    "ciudad": env("MD_PROFORMA_CIUDAD", "Ibarra, Ecuador").strip(),
+    "ruc": env("MD_PROFORMA_RUC", "").strip() or "0401052097001",
+    "direccion": env("MD_PROFORMA_DIRECCION", "").strip() or "Rocafuerte 2 - 21 y Mejía",
+    "telefono": env("MD_PROFORMA_TELEFONO", "").strip() or "(06) 2 605520",
+    "celulares": env("MD_PROFORMA_CELULARES", "0986500581 / 0985101010").strip(),
+    "correo": env("MD_PROFORMA_CORREO", "").strip() or "mdpublicidadcreativa@gmail.com",
+}
 
 # ------------------------------------------------------------------------------
 # SEGURIDAD
@@ -55,7 +67,7 @@ CSRF_TRUSTED_ORIGINS = env(
 # ------------------------------------------------------------------------------
 
 DJANGO_APPS = [
-    "django.contrib.admin",
+    "config.admin_config.AdministracionMDConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -71,6 +83,7 @@ THIRD_PARTY_APPS = [
 
     # WebSockets (Kanban en tiempo real)
     "channels",
+    "django_celery_beat",
 
     # FSM para estados de Orden
     "django_fsm",
@@ -104,6 +117,7 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
 
     "django.middleware.security.SecurityMiddleware",
+    "apps.finanzas.privacy.FinancialNoCache",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -159,7 +173,7 @@ DATABASES = {
         "PASSWORD": env("POSTGRES_PASSWORD", required=True),
         "HOST":     env("POSTGRES_HOST",     default="db"),
         "PORT":     env("POSTGRES_PORT",     default="5432"),
-        "CONN_MAX_AGE": int(env("DB_CONN_MAX_AGE", default="60")),
+        "CONN_MAX_AGE": int(env("DB_CONN_MAX_AGE", default="0")),
     }
 }
 
@@ -188,7 +202,8 @@ CACHES = {
 }
 
 # Sesiones almacenadas en Redis (DB 1)
-SESSION_ENGINE   = "django.contrib.sessions.backends.cache"
+SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+SESSION_COOKIE_AGE = 8 * 60 * 60
 SESSION_CACHE_ALIAS = "default"
 
 
@@ -232,28 +247,13 @@ CELERY_AUTODISCOVER_TASKS_PACKAGES = ["tasks"]
 from celery.schedules import crontab  # noqa: E402
 
 CELERY_BEAT_SCHEDULE = {
-    # Resumen financiero diario — 8:00 AM hora Ecuador
-    "resumen-financiero-diario": {
-        "task":     "tasks.tareas_programadas.generar_resumen_diario",
-        "schedule": crontab(hour=8, minute=0),
-    },
-    # Alerta de órdenes con fecha de entrega vencida — cada 6 horas
-    "alertas-ordenes-vencidas": {
-        "task":     "tasks.tareas_alertas.verificar_ordenes_vencidas",
-        "schedule": crontab(minute=0, hour="*/6"),
-    },
-    # Alerta de stock mínimo de materia prima — a las 7:30 AM
-    "alerta-stock-minimo": {
-        "task":     "tasks.tareas_alertas.verificar_stock_minimo",
-        "schedule": crontab(hour=7, minute=30),
-    },
-    # Limpieza de tokens JWT en lista negra — cada domingo a las 2 AM
     "limpiar-tokens-jwt": {
-        "task":     "tasks.tareas_programadas.limpiar_tokens_expirados",
+        "task": "tasks.tareas_programadas.limpiar_tokens_expirados",
         "schedule": crontab(hour=2, minute=0, day_of_week=0),
     },
 }
-
+CELERY_IMPORTS = ("tasks.tareas_programadas",)
+CELERY_TASK_DEFAULT_QUEUE = "default"
 
 # ------------------------------------------------------------------------------
 # DJANGO REST FRAMEWORK
@@ -263,6 +263,7 @@ REST_FRAMEWORK = {
     # Autenticación: JWT como método principal
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
     ],
     # Por defecto, todos los endpoints requieren autenticación
     "DEFAULT_PERMISSION_CLASSES": [
@@ -284,6 +285,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "100/day",
+        "login": "12/min",
         "user": "2000/day",
     },
     # Renderizadores: JSON en producción + BrowsableAPI en desarrollo
@@ -418,23 +420,6 @@ LOGGING = {
             "class":     "logging.StreamHandler",
             "formatter": "simple",
         },
-        "file_error": {
-            "level":     "ERROR",
-            "class":     "logging.handlers.RotatingFileHandler",
-            "filename":  BASE_DIR / "logs" / "errors.log",
-            "maxBytes":  10 * 1024 * 1024,   # 10 MB
-            "backupCount": 5,
-            "formatter": "verbose",
-            "filters":   ["require_debug_false"],
-        },
-        "file_general": {
-            "level":     "INFO",
-            "class":     "logging.handlers.RotatingFileHandler",
-            "filename":  BASE_DIR / "logs" / "general.log",
-            "maxBytes":  10 * 1024 * 1024,
-            "backupCount": 3,
-            "formatter": "verbose",
-        },
     },
 
     "loggers": {
@@ -452,13 +437,13 @@ LOGGING = {
         },
         # Nuestras aplicaciones
         "apps": {
-            "handlers": ["console", "file_general", "file_error"],
+            "handlers": ["console"],
             "level":    LOG_LEVEL,
             "propagate": False,
         },
         # Celery
         "celery": {
-            "handlers": ["console", "file_general"],
+            "handlers": ["console"],
             "level":    "INFO",
             "propagate": False,
         },
@@ -491,4 +476,7 @@ SERVER_EMAIL        = env("SERVER_EMAIL",       default="errors@mdmarketing.ec")
 SECURE_BROWSER_XSS_FILTER    = True
 X_FRAME_OPTIONS              = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF  = True
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}

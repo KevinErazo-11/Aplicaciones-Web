@@ -1,0 +1,88 @@
+name: md_marketing_production
+
+x-backend: &backend
+  image: md-marketing-backend:local
+  build:
+    context: ./Backend
+    args:
+      REQUIREMENTS: production
+  env_file: .env.production
+  environment:
+    DJANGO_SETTINGS_MODULE: settings.production
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    <<: *backend
+    command: sh -c "python manage.py migrate --noinput && python manage.py cuentas_demo --desactivar && python manage.py setup_roles && python manage.py collectstatic --noinput && exec daphne -b 0.0.0.0 -p 8000 config.asgi:application"
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 20
+
+  celery:
+    <<: *backend
+    command: celery -A config worker --loglevel=info --concurrency=2
+    depends_on:
+      web: {condition: service_healthy}
+
+  celery_beat:
+    <<: *backend
+    command: celery -A config beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler --schedule=/tmp/celerybeat-schedule
+    depends_on:
+      web: {condition: service_healthy}
+
+  proxy:
+    build:
+      context: ./Frontend
+      target: production
+    environment:
+      MD_SITE: ${MD_SITE:?Define MD_SITE}
+      NO_PROXY: web,localhost,127.0.0.1
+      no_proxy: web,localhost,127.0.0.1
+    ports:
+      - "${MD_HTTP_PORT:-80}:80"
+      - "${MD_HTTPS_PORT:-443}:443"
+    volumes:
+      - certificates:/data
+      - caddy_config:/config
+    depends_on:
+      web: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  redis_data:
+  certificates:
+  caddy_config:

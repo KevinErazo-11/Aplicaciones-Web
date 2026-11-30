@@ -33,20 +33,25 @@
 // ==============================================================================
 
 
+import { useQuery } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
+import api from "@/api/axios";
+import { ENDPOINTS } from "@/api/endpoints";
+import { ErrorNotice } from "@/components/Workflow";
 import ClienteForm from "./ClienteForm";
 import { useEffect, useState } from "react";
 import { useCreateCliente } from "./useCreateCliente";
 import { useUpdateCliente } from "./useUpdateCliente";
 
 import type {
-  Cliente,
+  Cliente, ClienteList,
   ClienteForm as ClienteFormData,
 } from "@/types/api.types";
 
 interface ClienteModalProps {
   open: boolean;
   onClose: () => void;
-  cliente?: Cliente | null;
+  cliente?: ClienteList | null;
 }
 
 export default function ClienteModal({
@@ -59,12 +64,15 @@ export default function ClienteModal({
 
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) {
-      setError(null);
-    }
-  }, [open]);
+  const detail = useQuery({
+    queryKey: ["cliente", cliente?.id],
+    queryFn: async ({ signal }) => (await api.get<Cliente>(ENDPOINTS.CRM.CLIENTE(cliente!.id), { signal })).data,
+    enabled: open && Boolean(cliente),
+  });
 
+  useEffect(() => {
+    if (!open) setError(null);
+  }, [open]);
 
   if (!open) return null;
 
@@ -86,20 +94,11 @@ export default function ClienteModal({
 
       onClose();
     } catch (err: unknown) {
-        console.error(err);
-        const apiError = (err as any)?.response?.data;
-        if (typeof apiError === "object") {
-            const firstKey = Object.keys(apiError)[0];
-            if (
-            firstKey &&
-            Array.isArray(apiError[firstKey])
-            ) {
-            setError(apiError[firstKey][0]);
-            return;
-            }
-        }
-
-        setError("No se pudo guardar el cliente.");
+      const body: unknown = isAxiosError(err) ? err.response?.data : null;
+      const first = body && typeof body === "object"
+        ? Object.values(body).flat().find((value): value is string => typeof value === "string")
+        : undefined;
+      setError(first || "No se pudo guardar el cliente.");
     }
   };
 
@@ -125,12 +124,14 @@ export default function ClienteModal({
           </button>
         </div>
 
-        <ClienteForm
-            initialData={cliente}
+        <ErrorNotice error={detail.error} />
+        {cliente && detail.isPending && <p className="text-sm">Cargando cliente…</p>}
+        {(!cliente || detail.data) && <ClienteForm
+            initialData={detail.data}
             loading={loading}
             error={error}
             onSubmit={handleSubmit}
-        />
+        />}
       </div>
     </div>
   );

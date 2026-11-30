@@ -20,17 +20,16 @@ export default defineConfig({
     host: "0.0.0.0",   // Necesario para Docker
     port: 5173,
     proxy: {
-      // Redirige /api/* → Django en puerto 8000
-      // Esto elimina problemas de CORS en desarrollo
-      "/api": {
-        target: "http://web:8000",
-        changeOrigin: true,
+      // La API y Django Admin comparten el origen y la sesión del portal.
+      "^/(?:api|admin|static)(?:/|$)": {
+        target: process.env.VITE_BACKEND_URL || "http://127.0.0.1:8000",
+        changeOrigin: false,
       },
       // WebSocket Kanban (Fase 5)
       "/ws": {
-        target: "ws://web:8000",
+        target: process.env.VITE_BACKEND_URL || "http://127.0.0.1:8000",
         ws: true,
-        changeOrigin: true,
+        changeOrigin: false,
       },
     },
   },

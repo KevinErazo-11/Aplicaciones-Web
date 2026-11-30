@@ -1,0 +1,31 @@
+{% extends "admin/base.html" %}
+{% load i18n static %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title }}{% endblock %}
+{% block extrahead %}
+{{ block.super }}
+<link rel="icon" type="image/png" href="{% static 'md-admin/logo.png' %}">
+<link rel="stylesheet" href="{% static 'md-admin/theme.css' %}">
+{% endblock %}
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}" class="md-brand">
+<span class="md-mark"><img src="{% static 'md-admin/logo.png' %}" alt="MD"></span>
+<span class="md-brand-text"><strong>Administración</strong><small>Marketing &amp; Diseño</small></span></a></div>
+{% endblock %}
+{% block usertools %}
+{% if has_permission %}
+<div id="user-tools" class="md-tools">
+<a href="{{ md_portal_url }}">Portal de trabajo ↗</a>
+{% include "admin/color_theme_toggle.html" %}
+<span class="md-identity"><strong>{% firstof user.get_short_name user.get_username %}</strong><small>Superusuario</small></span>
+<a href="{% url 'admin:password_change' %}">Contraseña</a>
+<form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">Salir</button></form>
+</div>
+{% endif %}
+{% endblock %}
+{% block nav-global %}
+{% if has_permission %}
+<nav class="md-tabs" aria-label="Navegación administrativa">
+{% for tab in md_admin_tabs %}<a href="{{ tab.url }}"{% if tab.active %} class="current" aria-current="page"{% endif %}>{{ tab.label }}</a>{% endfor %}
+</nav>
+{% endif %}
+{% endblock %}

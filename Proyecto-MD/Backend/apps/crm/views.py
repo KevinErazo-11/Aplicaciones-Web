@@ -2,10 +2,12 @@
 # MD Marketing & Diseño — Backend/apps/crm/views.py
 # ==============================================================================
 
+from django.db.models import Case, When, Value, IntegerField, DecimalField
+from django.db.models.functions import Cast
 from rest_framework import viewsets, filters, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from apps.crm.permissions import ModelAccess
 from django_filters.rest_framework import DjangoFilterBackend
 
 from .models import Cliente, CatalogoItem
@@ -26,12 +28,12 @@ class ClienteViewSet(viewsets.ModelViewSet):
     """
 
     queryset           = Cliente.objects.all().select_related("creado_por")
-    permission_classes = [IsAuthenticated]
+    permission_classes = [ModelAccess]
     filter_backends    = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields   = ["activo", "tipo_identificacion", "ciudad"]
-    search_fields      = ["razon_social", "nombre_comercial", "numero_identificacion", "correo_electronico"]
-    ordering_fields    = ["razon_social", "creado_en"]
-    ordering           = ["razon_social"]
+    search_fields      = ["razon_social", "nombre_comercial", "numero_identificacion", "correo_electronico", "ciudad", "telefono_principal"]
+    ordering_fields    = ["razon_social", "nombre_comercial", "tipo_identificacion", "numero_identificacion", "telefono_principal", "telefono_secundario", "correo_electronico", "ciudad", "direccion", "creado_en", "actualizado", "aplica_retencion_fuente", "porcentaje_retencion_fuente", "activo", "id", "ciudad_preferida"]
+    ordering           = ["razon_social", "id"]
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -43,13 +45,14 @@ class ClienteViewSet(viewsets.ModelViewSet):
         # Por defecto solo activos; ?todos=true incluye inactivos
         if self.request.query_params.get("todos") != "true":
             qs = qs.filter(activo=True)
-        return qs
+        ciudad = self.request.query_params.get("ciudad_primero", "").strip()[:100]
+        return qs.annotate(ciudad_preferida=Case(When(ciudad__iexact=ciudad, then=Value(0)), default=Value(1), output_field=IntegerField()))
 
     def destroy(self, request, *args, **kwargs):
         """Soft delete — marca como inactivo en vez de borrar."""
         cliente = self.get_object()
         cliente.activo = False
-        cliente.save(update_fields=["activo"])
+        cliente.save(update_fields=["activo", "actualizado"])
         return Response(
             {"detail": f"Cliente '{cliente.razon_social}' desactivado correctamente."},
             status=status.HTTP_200_OK,
@@ -86,15 +89,21 @@ class CatalogoItemViewSet(viewsets.ModelViewSet):
 
     queryset           = CatalogoItem.objects.all()
     serializer_class   = CatalogoItemSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [ModelAccess]
     filter_backends    = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields   = ["naturaleza", "activo", "tarifa_iva", "unidad_medida"]
     search_fields      = ["codigo", "nombre", "descripcion"]
-    ordering_fields    = ["codigo", "nombre", "precio_base_unitario"]
-    ordering           = ["naturaleza", "nombre"]
+    ordering_fields    = ["codigo", "nombre", "naturaleza", "unidad_medida", "precio_base_unitario", "iva_numerico", "requiere_dimensiones", "activo", "creado_en", "actualizado", "descripcion", "id"]
+    ordering           = ["naturaleza", "nombre", "id"]
 
     def get_queryset(self):
         qs = super().get_queryset()
         if self.request.query_params.get("todos") != "true":
             qs = qs.filter(activo=True)
-        return qs
+        return qs.annotate(iva_numerico=Cast("tarifa_iva", DecimalField(max_digits=5, decimal_places=2)))
+
+    def destroy(self, request, *args, **kwargs):
+        item = self.get_object()
+        item.activo = False
+        item.save(update_fields=["activo", "actualizado"])
+        return Response(status=status.HTTP_204_NO_CONTENT)

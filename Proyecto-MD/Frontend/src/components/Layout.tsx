@@ -1,99 +1,135 @@
-// ==============================================================================
-// MD Marketing & Diseño — src/components/Layout.tsx
-// Componente de layout principal con sidebar y header responsive
-// ==============================================================================
-
-import { Outlet, NavLink } from "react-router-dom";
-import { useAuth } from "@/hooks/useAuth";
-import { LayoutDashboard, Kanban, Users, Package, Receipt, LogOut, Menu, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import {
+  Boxes, CalendarDays, ChevronRight, ClipboardList, Columns3, Home, LayoutDashboard, LogOut, Menu, Package, Receipt, Users, X,
+} from "lucide-react";
+import { useAuth, useAuthUser } from "@/hooks/useAuth";
+import BrandMark from "@/components/BrandMark";
 
 const NAV_ITEMS = [
-  { to: "/dashboard",     icon: LayoutDashboard, label: "Panel de Control" },
-  { to: "/kanban",        icon: Kanban,           label: "Producción" },
-  { to: "/catalogo",      icon: Package,          label: "Catálogo" },
-  { to: "/clientes",      icon: Users,            label: "Clientes" },
-  { to: "/transacciones", icon: Receipt,          label: "Finanzas" },
+  { to: "/dashboard", icon: LayoutDashboard, label: "Panel de control", model: "transaccion" },
+  { to: "/ordenes", icon: ClipboardList, label: "Órdenes", model: "orden" },
+  { to: "/kanban", icon: Columns3, label: "Producción", model: "orden" },
+  { to: "/clientes", icon: Users, label: "Clientes", model: "cliente" },
+  { to: "/catalogo", icon: Package, label: "Catálogo", model: "catalogoitem" },
+  { to: "/inventario", icon: Boxes, label: "Inventario", model: "materiaprima" },
+  { to: "/transacciones", icon: Receipt, label: "Finanzas", model: "transaccion" },
 ] as const;
 
-export default function Layout() {
+const displayDate = new Intl.DateTimeFormat("es-EC", {
+  day: "numeric", month: "short", year: "numeric", timeZone: "America/Guayaquil",
+});
+
+function Sidebar({ permissions, onNavigate, mobile = false }: {
+  permissions: string[];
+  onNavigate?: () => void;
+  mobile?: boolean;
+}) {
   const { logout } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
-  return (
-    <div className="flex h-screen bg-gray-50 overflow-hidden">
-      {open && (
-        <div
-          className="fixed inset-0 bg-black/40 z-20 lg:hidden"
-          onClick={() => setOpen(false)}
-        />
-      )}
+  async function handleLogout() {
+    setLeaving(true);
+    setLogoutError(false);
+    try {
+      await logout();
+    } catch {
+      setLogoutError(true);
+    } finally {
+      setLeaving(false);
+    }
+  }
 
-      <aside className={`
-        fixed lg:static inset-y-0 left-0 z-30
-        w-60 bg-[#111111] text-white flex flex-col
-        transform transition-transform duration-200
-        ${open ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
-      `}>
-        <div className="flex items-center justify-between px-5 py-4 border-t border-gray-700">
-          <div>
-            <p className="font-extrabold text-xl">
-              <span className="text-[#C8C7C7]">M</span>
-              <span className="text-[#E83C16]">D</span>
-            </p>
-            <p className="text-xs text-gray-400 tracking-wide">
-              Marketing & Diseño
-            </p>
-          </div>
-          <button className="lg:hidden" onClick={() => setOpen(false)}>
-            <X size={18} className="text-gray-400" />
-          </button>
-        </div>
-
-        <nav className="flex-1 px-3 py-4 space-y-1">
-          {NAV_ITEMS.map(({ to, icon: Icon, label }) => (
-            <NavLink
-              key={to}
-              to={to}
-              onClick={() => setOpen(false)}
-              className={({ isActive }: { isActive: boolean }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
-                  isActive
-                    ? "bg-[#be2e09] text-white"
-                    : "text-gray-300 hover:bg-[#1A1A1A]"
-                }`
-              }
-            >
-              <Icon size={17} />
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="px-3 py-4 border-t border-gray-700">
-          <button
-            onClick={logout}
-            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg
-                       text-sm text-gray-300 hover:bg-[#1A1A1A] transition-colors"
-          >
-            <LogOut size={17} />
-            Cerrar sesión
-          </button>
-        </div>
-      </aside>
-
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="lg:hidden flex items-center px-4 py-3 bg-white border-b border-gray-200">
-          <button onClick={() => setOpen(true)} className="mr-3">
-            <Menu size={20} className="text-gray-600" />
-          </button>
-          <p className="font-semibold text-sm text-gray-800">MD Marketing & Diseño</p>
-        </header>
-
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
-          <Outlet />
-        </main>
-      </div>
+  return <>
+    <div className="sidebar-brand">
+      <Link to="/" onClick={onNavigate} className="sidebar-brand-link">
+        <BrandMark />
+        <span>Marketing & Diseño</span>
+      </Link>
+      {mobile && <button className="sidebar-close" aria-label="Cerrar menú" onClick={onNavigate}><X size={21} /></button>}
     </div>
-  );
+    <nav aria-label="Navegación principal" className="sidebar-nav">
+      {NAV_ITEMS.filter(({ model }) => permissions.includes(`crm.view_${model}`)).map(({ to, icon: Icon, label }) => (
+        <NavLink key={to} to={to} onClick={onNavigate}
+          className={({ isActive }) => `sidebar-link${isActive ? " sidebar-link-active" : ""}`}>
+          <Icon size={18} aria-hidden="true" strokeWidth={1.8} />
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+    <div className="sidebar-footer">
+      <button className="sidebar-link w-full" type="button" disabled={leaving} onClick={handleLogout}>
+        <LogOut size={17} aria-hidden="true" />
+        {leaving ? "Cerrando sesión…" : "Cerrar sesión"}
+      </button>
+      {logoutError && <p role="alert" className="px-2 pt-2 text-sm text-red-200">No se pudo cerrar la sesión. Reintenta.</p>}
+    </div>
+  </>;
+}
+
+export default function Layout() {
+  const { data: user } = useAuthUser();
+  const { pathname } = useLocation();
+  const drawer = useRef<HTMLDialogElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const part = NAV_ITEMS.find(({ to }) => pathname === to || pathname.startsWith(`${to}/`));
+  const permissions = user?.permissions ?? [];
+  const initial = user?.username.trim().charAt(0).toUpperCase();
+
+  useEffect(() => {
+    main.current?.scrollTo({ top: 0 });
+  }, [pathname]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (desktop.matches) drawer.current?.close(); };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  return <div className="workspace-shell">
+    <a className="skip-link" href="#contenido">Ir al contenido</a>
+    <aside className="workspace-sidebar">
+      <Sidebar permissions={permissions} />
+    </aside>
+    <dialog ref={drawer} className="workspace-drawer" aria-label="Menú principal"
+      onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}>
+      <div className="workspace-drawer-inner">
+        <Sidebar permissions={permissions} mobile onNavigate={() => drawer.current?.close()} />
+      </div>
+    </dialog>
+
+    <div className="workspace-main">
+      <header className="workspace-topbar">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button type="button" className="action-secondary lg:hidden" aria-label="Abrir menú" aria-haspopup="dialog"
+            onClick={() => drawer.current?.showModal()}><Menu size={19} /></button>
+          <nav aria-label="Ubicación" className="flex min-w-0 items-center gap-2 text-sm">
+            <Link to="/" className="topbar-home"><Home size={15} aria-hidden="true" /><span className="hidden sm:inline">Inicio</span><span className="sr-only sm:hidden">Inicio</span></Link>
+            {part && <>
+              <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-stone-400" />
+              {pathname === part.to
+                ? <span aria-current="page" className="truncate font-medium text-ink">{part.label}</span>
+                : <Link to={part.to} className="truncate font-medium text-ink hover:text-brand-700">{part.label}</Link>}
+            </>}
+          </nav>
+        </div>
+        <div className="flex shrink-0 items-center gap-4">
+          <span className="hidden items-center gap-2 border-r border-line pr-4 text-xs font-medium text-stone-600 sm:flex">
+            <CalendarDays size={15} aria-hidden="true" /> {displayDate.format(new Date())}
+          </span>
+          {user?.puede_administrar && <a href="/admin/" className="dashboard-link">Administración</a>}
+          {user && <div className="flex items-center gap-2" title={user.username}>
+            <span className="account-avatar" aria-hidden="true">{initial}</span>
+            <span className="hidden max-w-36 truncate text-sm font-semibold text-ink md:inline">{user.username}{!!user.grupos?.length && <small className="block truncate font-normal text-stone-600">{user.grupos.join(" · ")}</small>}</span>
+            <span className="sr-only md:hidden">{user.username}</span>
+          </div>}
+        </div>
+      </header>
+      <main className="workspace-content" id="contenido" ref={main} tabIndex={-1}>
+        <div className="content-inner"><Outlet /></div>
+      </main>
+    </div>
+  </div>;
 }

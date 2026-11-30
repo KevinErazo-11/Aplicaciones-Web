@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block bodyclass %}{{ block.super }} md-console{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+{% if md_section_key %}
+{% for section in md_admin_sections %}{% if section.key == md_section_key %}
+<div class="md-heading"><div><h1>{% if section.key == 'otros' %}Mantenimiento técnico{% else %}{{ section.titulo }}{% endif %}</h1><p>{{ section.descripcion }}</p></div></div>
+{% if section.key == 'seguridad' %}<p class="md-note">Registros de tokens JWT; no representan todas las sesiones activas del portal.</p>{% endif %}
+{% if section.key == 'otros' %}<p class="md-note">Configuración técnica de tareas programadas. Modificarla puede afectar servicios automáticos.</p>{% endif %}
+<div class="md-panel"><table class="md-table"><thead><tr><th scope="col">Registro</th><th scope="col">Acceso</th><th scope="col">Acciones</th></tr></thead><tbody>
+{% for model in section.items %}<tr><th scope="row">{{ model.name }}</th><td>{% if model.view_only %}Solo lectura{% else %}Administración{% endif %}</td><td>{% if model.admin_url %}<a href="{{ model.admin_url }}">Consultar</a>{% endif %}{% if model.add_url %} <a class="md-secondary-link" href="{{ model.add_url }}">Añadir</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if section.key == 'otros' %}<div class="md-panel md-download"><h2>Datos de muestra</h2><p>Exportación del dataset sintético. No es un respaldo de la base de datos.</p><a href="/api/v1/finanzas/dataset-demo/">Descargar datos de muestra (ZIP)</a></div>{% endif %}
+{% endif %}{% endfor %}
+{% else %}
+<div class="md-heading"><div><h1>Administración general</h1><p>Control de cuentas, permisos y actividad administrativa.</p></div><a class="md-primary" href="{% url 'admin:auth_user_add' %}">+ Crear usuario</a></div>
+{% include "admin/md_user_counts.html" %}
+<div class="md-overview">
+<section class="md-panel"><div class="md-panel-heading"><h2>Actividad administrativa reciente</h2><p>Acciones registradas por Django Admin; no incluye toda la actividad del portal.</p></div>
+<div class="md-table-scroll"><table class="md-table"><thead><tr><th scope="col">Fecha</th><th scope="col">Responsable</th><th scope="col">Acción</th><th scope="col">Registro</th></tr></thead><tbody>
+{% for entry in md_recent_actions %}<tr><td>{{ entry.action_time|date:"d/m/Y H:i" }}</td><td>{{ entry.user.get_username }}</td><td>{% if entry.is_addition %}Creación{% elif entry.is_change %}Modificación{% elif entry.is_deletion %}Eliminación{% else %}{{ entry.get_action_flag_display }}{% endif %}</td><td>{{ entry.object_repr }}</td></tr>{% empty %}<tr><td colspan="4" class="md-empty">No hay acciones administrativas registradas.</td></tr>{% endfor %}
+</tbody></table></div><div class="md-panel-footer"><a href="{% url 'admin:index' %}?seccion=auditoria">Consultar registros de auditoría →</a></div></section>
+<section class="md-panel"><div class="md-panel-heading"><h2>Accesos de administración</h2></div><ul class="md-links"><li><a href="{% url 'admin:auth_user_changelist' %}">Gestionar usuarios <span>→</span></a></li><li><a href="{% url 'admin:auth_group_changelist' %}">Roles y permisos <span>→</span></a></li><li><a href="{% url 'admin:index' %}?seccion=configuracion">Configuración del negocio <span>→</span></a></li><li><a href="{% url 'admin:index' %}?seccion=seguridad">Registros de seguridad <span>→</span></a></li><li><a href="{% url 'admin:index' %}?seccion=otros">Mantenimiento técnico <span>→</span></a></li></ul><div class="md-panel-footer"><a href="/api/v1/finanzas/dataset-demo/">Datos de muestra (ZIP)</a><p>Dataset sintético, no respaldo.</p></div></section>
+</div>
+{% endif %}
+{% endblock %}
+{% block sidebar %}{% endblock %}

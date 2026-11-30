@@ -26,6 +26,8 @@ export const ENDPOINTS = {
     ORDEN:            (id: number) => `/produccion/ordenes/${id}/`,
     TRANSICION:       (id: number) => `/produccion/ordenes/${id}/transicion/`,
     HISTORIAL:        (id: number) => `/produccion/ordenes/${id}/historial/`,
+    PROFORMAS:        (id: number) => `/produccion/ordenes/${id}/proformas/`,
+    PROFORMA_PDF:     (id: number, proformaId: number) => `/produccion/ordenes/${id}/proformas/${proformaId}/pdf/`,
     KANBAN:           "/produccion/kanban/",
     ITEMS:            "/produccion/items/",
     ITEM:             (id: number) => `/produccion/items/${id}/`,

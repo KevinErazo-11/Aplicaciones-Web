@@ -15,13 +15,12 @@ from apps.crm.models import Transaccion, TipoMovimiento, ConsumoMateriaPrima, Or
 
 
 # ------------------------------------------------------------------------------
-# UTILIDAD: Filtro base que excluye transacciones anuladas
+# UTILIDAD: Asientos por fecha contable
 # ------------------------------------------------------------------------------
 
-def _transacciones_validas(fecha_inicio, fecha_fin):
-    """Queryset base: período de fechas, sin anuladas."""
+def _asientos_del_periodo(fecha_inicio, fecha_fin):
+    """Incluye cada asiento en el período de su fecha de emisión."""
     return Transaccion.objects.filter(
-        anulada=False,
         fecha_emision__gte=fecha_inicio,
         fecha_emision__lte=fecha_fin,
     )
@@ -45,7 +44,7 @@ def calcular_utilidad_neta(fecha_inicio, fecha_fin) -> dict:
           "margen_porcentaje": float,     # (utilidad / ingresos) × 100
         }
     """
-    qs = _transacciones_validas(fecha_inicio, fecha_fin)
+    qs = _asientos_del_periodo(fecha_inicio, fecha_fin)
 
     resultado = qs.aggregate(
         ingresos_brutos=Coalesce(
@@ -101,7 +100,7 @@ def calcular_balance_iva(fecha_inicio, fecha_fin) -> dict:
           "a_pagar_sri":         bool,
         }
     """
-    qs = _transacciones_validas(fecha_inicio, fecha_fin)
+    qs = _asientos_del_periodo(fecha_inicio, fecha_fin)
 
     resultado = qs.aggregate(
         iva_ventas=Coalesce(
@@ -154,7 +153,7 @@ def egresos_por_categoria(fecha_inicio, fecha_fin) -> list[dict]:
     Returns: lista ordenada de dicts con categoria__nombre, total_egreso
     """
     return list(
-        _transacciones_validas(fecha_inicio, fecha_fin)
+        _asientos_del_periodo(fecha_inicio, fecha_fin)
         .filter(tipo=TipoMovimiento.EGRESO)
         .values("categoria__codigo", "categoria__nombre")
         .annotate(
@@ -179,7 +178,7 @@ def tendencia_mensual(anio: int) -> list[dict]:
     """
     qs = (
         Transaccion.objects
-        .filter(anulada=False, fecha_emision__year=anio)
+        .filter(fecha_emision__year=anio)
         .annotate(mes=TruncMonth("fecha_emision"))
         .values("mes")
         .annotate(
@@ -223,8 +222,7 @@ def rentabilidad_por_orden(fecha_inicio, fecha_fin) -> list[dict]:
     ingresos_qs = (
         Transaccion.objects
         .filter(
-            anulada=False,
-            tipo=TipoMovimiento.INGRESO,
+                tipo=TipoMovimiento.INGRESO,
             orden__isnull=False,
             fecha_emision__gte=fecha_inicio,
             fecha_emision__lte=fecha_fin,
@@ -238,7 +236,7 @@ def rentabilidad_por_orden(fecha_inicio, fecha_fin) -> list[dict]:
     # 2. Costos de producción por orden
     costos_qs = (
         ConsumoMateriaPrima.objects
-        .filter(orden__transacciones__fecha_emision__gte=fecha_inicio)
+        .filter(orden_id__in=ingresos_qs.values('orden_id'))
         .values("orden_id")
         .annotate(
             costo_materiales=Coalesce(Sum("costo_total"), Value(Decimal("0.00")), output_field=DecimalField())

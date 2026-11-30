@@ -13,6 +13,7 @@
 # ==============================================================================
 
 from django.contrib import admin
+from config.portal import entrada
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
@@ -41,7 +42,6 @@ def health_check(request):
     return JsonResponse(
         {
             "status":    "ok" if db_status == "ok" else "degraded",
-            "service": "md-marketing-api",
             "timestamp": timezone.now().isoformat(),
             "database":  db_status,
             "version":   "1.0.0",
@@ -55,6 +55,7 @@ def health_check(request):
 # ------------------------------------------------------------------------------
 
 urlpatterns = [
+    path("", entrada, name="entrada-portal"),
     # ── Admin de Django ────────────────────────────────────────────────────────
     path("admin/", admin.site.urls),
 
@@ -101,6 +102,11 @@ urlpatterns = [
 # ------------------------------------------------------------------------------
 
 if settings.DEBUG:
+    urlpatterns += [path("login", entrada)]
+    if "debug_toolbar" in settings.INSTALLED_APPS:
+        from debug_toolbar.toolbar import debug_toolbar_urls
+        urlpatterns += debug_toolbar_urls()
+
     urlpatterns += static(settings.MEDIA_URL,  document_root=settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
 

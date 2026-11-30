@@ -2,8 +2,9 @@
 # MD Marketing & Diseño — apps/crm/serializers.py
 # ==============================================================================
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from .models import Cliente, CatalogoItem, TipoIdentificacion, NaturalezaItem
+from .models import Cliente, CatalogoItem, TipoIdentificacion, validar_identificacion_cliente
 
 
 class ClienteListSerializer(serializers.ModelSerializer):
@@ -14,7 +15,7 @@ class ClienteListSerializer(serializers.ModelSerializer):
         fields = [
             "id", "tipo_identificacion", "numero_identificacion",
             "razon_social", "nombre_comercial", "telefono_principal",
-            "ciudad", "activo",
+            "ciudad", "activo", "creado_en", "actualizado",
         ]
 
 
@@ -27,39 +28,19 @@ class ClienteSerializer(serializers.ModelSerializer):
         read_only_fields = ["creado_en", "actualizado", "creado_por"]
 
     def validate(self, data):
-        tipo = data.get("tipo_identificacion")
-        numero = data.get("numero_identificacion", "")
+        previous = self.instance
+        if previous is None or {"tipo_identificacion", "numero_identificacion"} & data.keys():
+            tipo = data.get("tipo_identificacion", getattr(previous, "tipo_identificacion", TipoIdentificacion.CEDULA))
+            numero = data.get("numero_identificacion", getattr(previous, "numero_identificacion", ""))
+            try:
+                validar_identificacion_cliente(tipo, numero)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({"numero_identificacion": exc.messages}) from exc
 
-        # ------------------------------------------------------------------
-        # Validación de coherencia entre tipo y número de identificación
-        # ------------------------------------------------------------------
-
-        if tipo == "CED":
-            if len(numero) != 10:
-                raise serializers.ValidationError({
-                    "numero_identificacion":
-                        "Una cédula debe tener exactamente 10 dígitos."
-                })
-
-        elif tipo == "RUC":
-            if len(numero) != 13:
-                raise serializers.ValidationError({
-                    "numero_identificacion":
-                        "Un RUC debe tener exactamente 13 dígitos."
-                })
-
-        # ------------------------------------------------------------------
-        # Validación de retención
-        # ------------------------------------------------------------------
-
-        if (
-            data.get("aplica_retencion_fuente")
-            and not data.get("porcentaje_retencion_fuente")
-        ):
-            raise serializers.ValidationError({
-                "porcentaje_retencion_fuente":
-                    "Debe especificar el porcentaje si aplica retención."
-            })
+        aplica = data.get("aplica_retencion_fuente", getattr(previous, "aplica_retencion_fuente", False))
+        porcentaje = data.get("porcentaje_retencion_fuente", getattr(previous, "porcentaje_retencion_fuente", 0))
+        if not 0 <= porcentaje <= 100 or (aplica and not porcentaje):
+            raise serializers.ValidationError({"porcentaje_retencion_fuente": "Indica un porcentaje válido de 0 a 100."})
         return data
 
     def create(self, validated_data):
@@ -79,3 +60,8 @@ class CatalogoItemSerializer(serializers.ModelSerializer):
         model  = CatalogoItem
         fields = "__all__"
         read_only_fields = ["creado_en", "actualizado"]
+
+    def validate_precio_base_unitario(self, value):
+        if value < 0:
+            raise serializers.ValidationError("El precio debe ser mayor o igual a cero.")
+        return value
